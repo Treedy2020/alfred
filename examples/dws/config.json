@@ -1,0 +1,8 @@
+{
+  "routes": [
+    { "provider": "dingtalk", "account_id": "demo-org:demo-user", "channel_id": "demo-room", "target": "review" }
+  ],
+  "targets": {
+    "review": { "kind": "command", "argv": ["node", "review.mjs", "../../.local/drafts"] }
+  }
+}
