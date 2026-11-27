@@ -6,6 +6,16 @@ Send messages from a channel you control to a local handler or an existing Codex
 
 Node.js 24 or later on macOS or Linux. The library and CLI have zero runtime package dependencies.
 
+## Install
+
+```sh
+curl -fsSL https://github.com/Treedy2020/alfred/releases/latest/download/install.sh | sh
+```
+
+Run `~/.local/bin/alfred --version` to verify. Add `~/.local/bin` to your `PATH` to run `alfred` by name. Run the command again to upgrade while preserving your configuration and inbox. To choose another prefix, use `ALFRED_INSTALL_PREFIX=/absolute/path sh` on the right side of the pipe.
+
+The installer uses an existing Node.js 24+ with SQLite when available. Otherwise it downloads and verifies the official Node runtime for x64 or ARM64 on macOS or glibc Linux. It installs under your user account without sudo or npm. [Release downloads](https://github.com/Treedy2020/alfred/releases)
+
 ## Try a complete delivery
 
 From the repository root, run the following with the included fictional DingTalk events. The sample works offline with Node alone.

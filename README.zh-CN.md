@@ -6,6 +6,18 @@ Alfred 把不同来源的消息送进本地处理程序，或已有的 Codex、C
 
 使用 Node.js 24+，支持 macOS 和 Linux。核心和 CLI 的运行只依赖 Node.js。
 
+## 一键安装
+
+在 macOS 或 Linux 终端运行以下命令。
+
+```sh
+curl -fsSL https://github.com/Treedy2020/alfred/releases/latest/download/install.sh | sh
+```
+
+运行 `~/.local/bin/alfred --version` 验证。将 `~/.local/bin` 加入 `PATH` 后即可直接运行 `alfred`。再次执行同一行可升级，配置和收件箱保留。要安装到其他目录，在管道右侧使用 `ALFRED_INSTALL_PREFIX=/绝对路径 sh`。
+
+安装器优先使用已有的 Node.js 24+。缺少兼容版本时，会为 macOS 或 glibc Linux 的 x64、ARM64 下载并校验官方 Node 运行时，放在用户目录。安装过程无需 sudo 或 npm。[版本与安装包](https://github.com/Treedy2020/alfred/releases)
+
 ## 先跑通一条链路
 
 在仓库根目录执行以下命令。样例使用两条虚构的钉钉群消息，在离线环境即可运行。

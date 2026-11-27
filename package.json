@@ -1,6 +1,6 @@
 {
   "name": "alfred-inbox",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Route messages from your own sources to local handlers and existing agent sessions.",
   "type": "module",
   "engines": { "node": ">=24" },
@@ -12,9 +12,12 @@
     "./ndjson": "./src/ndjson.mjs"
   },
   "files": [
-    "bin/alfred.mjs", "src/*.mjs", "schema/message-v1.json",
+    "bin/alfred.mjs", "src/*.mjs", "packaging", "schema/message-v1.json",
     "examples/dws/source.mjs", "examples/dws/review.mjs", "examples/dws/config.json",
     "examples/dws/events.ndjson", "README.zh-CN.md"
   ],
-  "scripts": { "test": "node --test test/*.test.mjs" }
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build:installer": "node packaging/build-installer.mjs"
+  }
 }

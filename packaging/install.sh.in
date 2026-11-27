@@ -1,0 +1,92 @@
+#!/bin/sh
+# @@CLI@@ @@VERSION@@. This distribution contains the complete CLI package.
+set -eu
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+verify_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum < "$1")
+  else
+    digest=$(shasum -a 256 < "$1")
+  fi
+  [ "${digest%% *}" = "$2" ] || fail "SHA-256 verification failed for $(basename "$1")."
+}
+
+usable_node() {
+  "$1" --no-warnings -e 'if (+process.versions.node.split(".")[0] < 24 || !require("node:sqlite").DatabaseSync) process.exit(1)' >/dev/null 2>&1
+}
+
+install_cli() (
+  umask 077
+  prefix=${@@PREFIX_VAR@@:-"$HOME/.local"}
+  case "$prefix" in /*) ;; *) fail '@@PREFIX_VAR@@ must be an absolute directory.';; esac
+  store="$prefix/share/@@CLI@@"
+  mkdir -p "$store"
+  stage=$(mktemp -d "$store/.install.XXXXXXXX")
+  trap 'rm -rf "$stage"' 0
+  trap 'exit 1' HUP INT TERM
+  mkdir "$stage/release"
+  if base64 -d </dev/null >/dev/null 2>&1; then
+    base64 -d > "$stage/package.tgz"
+  else
+    base64 -D > "$stage/package.tgz"
+  fi
+  verify_sha256 "$stage/package.tgz" '@@DIGEST@@'
+  tar -xzf "$stage/package.tgz" -C "$stage/release"
+
+  id='@@VERSION@@-@@DIGEST@@'
+  if usable_node node; then
+    runtime=node
+    id="$id-system"
+  else
+    case "$(uname -s)" in Linux) os=linux;; Darwin) os=darwin;; *) fail 'Install a compatible Node.js 24+ to use this platform.';; esac
+    case "$(uname -m)" in x86_64|amd64) arch=x64;; arm64|aarch64) arch=arm64;; *) fail 'Install a compatible Node.js 24+ for this CPU.';; esac
+    # Official Node release SHA-256 values for the .tar.gz archives.
+    case "$os-$arch" in
+      darwin-arm64) sha=ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd;;
+      darwin-x64)   sha=977614af0504c81045e7fd85596dbca0e5f951b96681516dadafedcca8c447f7;;
+      linux-arm64)  sha=261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8;;
+      linux-x64)    sha=061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2;;
+    esac
+    release="node-v24.22.3-$os-$arch"
+    id="$id-$release"
+    previous="$store/releases/$id"
+    runtime="$stage/release/node"
+    if [ -x "$previous/node" ] && usable_node "$previous/node"; then
+      ln "$previous/node" "$runtime"
+      cp "$previous/node-LICENSE" "$stage/release/node-LICENSE"
+    else
+      printf 'Downloading %s from nodejs.org\n' "$release"
+      curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 "https://nodejs.org/dist/v24.22.3/$release.tar.gz" -o "$stage/node.tgz"
+      verify_sha256 "$stage/node.tgz" "$sha"
+      tar -xzf "$stage/node.tgz" -C "$stage" "$release/bin/node" "$release/LICENSE"
+      mv "$stage/$release/bin/node" "$runtime"
+      mv "$stage/$release/LICENSE" "$stage/release/node-LICENSE"
+      usable_node "$runtime" || fail 'This Node binary cannot run here. Install a Node.js 24+ build with SQLite for this OS, then retry.'
+    fi
+  fi
+  cat > "$stage/release/run" <<'CLI_LAUNCHER'
+#!/bin/sh
+set -eu
+file=$0
+while [ -L "$file" ]; do
+  link=$(readlink "$file")
+  case "$link" in /*) file=$link;; *) file=$(dirname "$file")/$link;; esac
+done
+root=$(CDPATH= cd -P "$(dirname "$file")" && pwd)
+if [ -x "$root/node" ]; then exec "$root/node" "$root/package/@@ENTRY@@" "$@"; fi
+exec node "$root/package/@@ENTRY@@" "$@"
+CLI_LAUNCHER
+  chmod 755 "$stage/release/run"
+  "$runtime" --input-type=commonjs - "$prefix" '@@CLI@@' '@@VERSION@@' "$id" "$stage" <<'ACTIVATE_CLI'
+@@ACTIVATE@@
+ACTIVATE_CLI
+)
+
+main() {
+  install_cli <<'CLI_PACKAGE'
+@@PAYLOAD@@
+CLI_PACKAGE
+}
+main

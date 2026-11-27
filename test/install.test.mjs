@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+test('streamed install, rerun, damaged download and an existing command', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alfred installer '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = join(root, 'install.sh');
+  const build = spawnSync(process.execPath, ['packaging/build-installer.mjs', script], { encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  const input = readFileSync(script, 'utf8');
+  const prefix = join(root, "user's local");
+  const env = { ...process.env, ALFRED_INSTALL_PREFIX: prefix };
+  const install = body => spawnSync('sh', [], { input: body, encoding: 'utf8', env });
+  assert.equal(install(input).status, 0);
+  const bin = join(prefix, 'bin/alfred');
+  const current = join(prefix, 'share/alfred/current');
+  const target = readlinkSync(current);
+  const metadata = JSON.parse(readFileSync('package.json'));
+  assert.equal(spawnSync(bin, ['--version'], { encoding: 'utf8' }).stdout.trim(), metadata.version);
+  assert.equal(install(input).status, 0);
+  assert.deepEqual(readdirSync(join(prefix, 'share/alfred/releases')), [target.slice('releases/'.length)]);
+  const damaged = input.replace(/(install_cli <<'CLI_PACKAGE'\n)./, '$1A');
+  assert.notEqual(damaged, input);
+  assert.notEqual(install(damaged).status, 0);
+  assert.notEqual(install(input.slice(0, input.indexOf('\nCLI_PACKAGE\n}'))).status, 0);
+  assert.equal(readlinkSync(current), target);
+  env.ALFRED_INSTALL_PREFIX = join(root, 'occupied');
+  const occupied = join(env.ALFRED_INSTALL_PREFIX, 'bin');
+  mkdirSync(occupied, { recursive: true });
+  writeFileSync(join(occupied, 'alfred'), 'user executable');
+  assert.notEqual(install(input).status, 0);
+  assert.equal(readFileSync(join(occupied, 'alfred'), 'utf8'), 'user executable');
+});

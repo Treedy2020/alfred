@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -7,6 +8,7 @@ import { openInbox } from '../src/inbox.mjs';
 import { jsonLines, writeRecord } from '../src/ndjson.mjs';
 
 const help = [
+  'alfred --version                              Print the installed version',
   'alfred inject --config FILE [--db FILE]       Read v1 messages as NDJSON on stdin',
   'alfred pump --config FILE [--target NAME] [--limit N] [--db FILE]',
   'alfred status [--db FILE]                     Show counts and unresolved IDs',
@@ -40,7 +42,12 @@ async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     config: { type: 'string' }, db: { type: 'string' }, target: { type: 'string' }, limit: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
+    version: { type: 'boolean', short: 'v' },
   } });
+  if (values.version) {
+    console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+    return 0;
+  }
   if (values.help || !positionals.length) { console.log(help); return 0; }
   const [command, id, action] = positionals;
   if (!['inject', 'pump', 'status', 'resolve'].includes(command)
