@@ -8,7 +8,7 @@ import { PeerController } from '../src/peer-controller.mjs';
 import { checkRequest, observe, PeerError, peerProtocol, readPeers } from '../src/peer.mjs';
 import { PeerStore } from '../src/peer-store.mjs';
 import { receive, runJob } from '../src/peer-worker.mjs';
-import { peerTool } from '../integrations/dsh.mjs';
+import { deviceContext, peerTool } from '../integrations/dsh.mjs';
 
 const spec = { location: 'tailnet', tailnet: 'laptop', user: 'demo' };
 const net = online => ({ BackendState: 'Running', Peer: { p: { DNSName: 'laptop.demo.ts.net.', TailscaleIPs: ['100.64.0.12'], Online: online } } });
@@ -78,6 +78,21 @@ test('lost reply after commit is unconfirmed; retry returns original assignment;
   await controller.sync();
   assert.equal((await controller.operate('laptop', assignment)).assignment.remote_state, 'queued');
   assert.equal(worker.jobs('butler').jobs.length, 1);
+});
+
+test('the turn context carries the current location, last SSH observation and only the calling butler’s assignment metadata', async t => {
+  const { controller } = setup(t);
+  controller.contact = async () => { throw new PeerError('unreachable', 'connection failed'); };
+  await controller.operate('laptop', assignment);
+  controller.network = async () => net(false);
+  const inventory = await controller.inventory();
+  assert.equal(inventory.peers[0].network, 'offline');
+  assert.equal(inventory.peers[0].last_probe.service, 'unreachable');
+  assert.ok(Date.parse(inventory.peers[0].last_probe.observed_at));
+  const text = deviceContext(inventory, controller.recentAssignments('butler'));
+  for (const value of ['local','tailnet','offline','unreachable','awaiting_receipt','task-1']) assert.ok(text.includes(value));
+  assert.equal(text.includes(assignment.text), false);
+  assert.deepEqual(controller.recentAssignments('another-butler'), []);
 });
 
 test('concurrent workers cannot run a task twice, and interrupted running tasks are not replayed', async t => {

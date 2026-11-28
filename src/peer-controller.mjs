@@ -25,6 +25,9 @@ export class PeerController {
       );
       CREATE TABLE IF NOT EXISTS peer_observations (
         peer TEXT PRIMARY KEY, endpoint TEXT NOT NULL, verified_at INTEGER NOT NULL, worker TEXT, worker_at INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS peer_probes (
+        peer TEXT PRIMARY KEY, endpoint TEXT NOT NULL, service TEXT NOT NULL, at INTEGER NOT NULL
       );`);
   }
 
@@ -43,7 +46,16 @@ export class PeerController {
   previous(device, spec) {
     const saved = this.db.prepare('SELECT * FROM peer_observations WHERE peer=? AND endpoint=?').get(device.name, JSON.stringify(spec));
     device.last_connected_at = utc(saved?.verified_at);
+    const probe = this.db.prepare('SELECT service,at FROM peer_probes WHERE peer=? AND endpoint=?').get(device.name, JSON.stringify(spec));
+    device.last_probe = probe ? { service: probe.service, observed_at: utc(probe.at) } : null;
     return saved?.worker ? { ...JSON.parse(saved.worker), evidence: 'last_known', observed_at: utc(saved.worker_at) } : undefined;
+  }
+
+  probed(device, spec) {
+    const now = Date.now();
+    this.db.prepare('INSERT OR REPLACE INTO peer_probes(peer,endpoint,service,at) VALUES(?,?,?,?)')
+      .run(device.name, JSON.stringify(spec), device.service, now);
+    device.last_probe = { service: device.service, observed_at: utc(now) };
   }
 
   verified(device, spec, worker) {
@@ -55,6 +67,7 @@ export class PeerController {
       worker_at=CASE WHEN peer_observations.endpoint=excluded.endpoint THEN coalesce(excluded.worker_at,worker_at) ELSE excluded.worker_at END`)
       .run(device.name, endpoint, now, worker ? JSON.stringify(worker) : null, worker ? now : null);
     device.last_connected_at = utc(now);
+    this.probed(device, spec);
   }
 
   async inventory() {
@@ -64,6 +77,14 @@ export class PeerController {
       this.previous(device, spec);
       return device;
     }) };
+  }
+
+  recentAssignments(scope) {
+    const rows = this.db.prepare(`SELECT peer,id,target,stage,json_extract(receipt,'$.state') AS state,confirmed_at FROM assignments WHERE scope=?
+      ORDER BY (stage IN ('waiting_for_connection','awaiting_receipt') OR
+        json_extract(receipt,'$.state') IN ('queued','running')) DESC, rowid DESC LIMIT 6`).all(scope);
+    return rows.map(r => ({ peer: r.peer, id: r.id, target: r.target, delivery: r.stage,
+      last_confirmed_state: r.state, confirmed_at: utc(r.confirmed_at) }));
   }
 
   record(peer, spec, req) {
@@ -119,6 +140,7 @@ export class PeerController {
       }
       if (!stages.includes(result.state) || !Number.isSafeInteger(result.updated_at) || result.id !== row.id || result.scope !== row.scope || result.target !== row.target) {
         device.service = 'invalid_receipt';
+        this.probed(device, spec);
         return { ...response, assignment: this.view(this.row(...keys)) };
       }
       this.verified(device, spec);
@@ -132,6 +154,7 @@ export class PeerController {
       return { ...response, assignment: this.view(this.row(...keys), true) };
     } catch (error) {
       device.service = error.kind === 'rejected' ? 'reachable' : error.kind || 'no_verified_reply';
+      this.probed(device, spec);
       if (error.kind === 'rejected') {
         if (send) this.db.prepare("UPDATE assignments SET stage='rejected',reason=?,text=NULL WHERE peer=? AND scope=? AND id=? AND receipt IS NULL")
           .run(error.message, ...keys);

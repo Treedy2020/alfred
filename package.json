@@ -1,6 +1,6 @@
 {
   "name": "alfred-inbox",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Route channel messages and dispatch durable assignments to named SSH and Tailscale workers.",
   "type": "module",
   "engines": { "node": ">=24" },
