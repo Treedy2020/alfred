@@ -62,6 +62,6 @@ Add an entry to the desktop or web profile's `cordis.patch.yml` using the contro
 
 The native `alfred_peer` tool supports `list`, `info`, `dispatch`, `jobs` and `status`. Each butler uses its DSH session ID as the assignment scope. With Tasks & Sessions, use the business task ID and record the device and native session ID on the task. The remote session's result is available through Alfred.
 
-Each authorized butler turn also receives a device snapshot with observation times, the latest SSH probe and its own recent assignments. Active assignments are listed first. It can see a disconnect or an unconfirmed handoff without starting a new task or polling from the conversation. Task text and worker output are retrieved separately through the tool.
+When a butler needs a device or task update, it calls `list` or `info` for device observations and `jobs` or `status` for its assignments. The background worker synchronizes pending deliveries and receipts independently of the conversation.
 
 Ask “Which devices and workers are ready?”, “Give this task to the laptop's review worker” or “What was the last confirmed result before the laptop disconnected?”.

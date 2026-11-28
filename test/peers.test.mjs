@@ -8,7 +8,7 @@ import { PeerController } from '../src/peer-controller.mjs';
 import { checkRequest, observe, PeerError, peerProtocol, readPeers } from '../src/peer.mjs';
 import { PeerStore } from '../src/peer-store.mjs';
 import { receive, runJob } from '../src/peer-worker.mjs';
-import { deviceContext, peerTool } from '../integrations/dsh.mjs';
+import { apply, peerTool } from '../integrations/dsh.mjs';
 
 const spec = { location: 'tailnet', tailnet: 'laptop', user: 'demo' };
 const net = online => ({ BackendState: 'Running', Peer: { p: { DNSName: 'laptop.demo.ts.net.', TailscaleIPs: ['100.64.0.12'], Online: online } } });
@@ -80,19 +80,46 @@ test('lost reply after commit is unconfirmed; retry returns original assignment;
   assert.equal(worker.jobs('butler').jobs.length, 1);
 });
 
-test('the turn context carries the current location, last SSH observation and only the calling butler’s assignment metadata', async t => {
+test('explicit peer queries report the current location, last SSH observation and scoped assignments', async t => {
   const { controller } = setup(t);
+  const tool = peerTool(controller, new Set(['butler', 'another-butler']));
+  const caller = { agent: { session: { id: 'butler' } } };
   controller.contact = async () => { throw new PeerError('unreachable', 'connection failed'); };
   await controller.operate('laptop', assignment);
   controller.network = async () => net(false);
-  const inventory = await controller.inventory();
+  const inventory = await tool.execute({ action: 'list' }, caller);
   assert.equal(inventory.peers[0].network, 'offline');
   assert.equal(inventory.peers[0].last_probe.service, 'unreachable');
   assert.ok(Date.parse(inventory.peers[0].last_probe.observed_at));
-  const text = deviceContext(inventory, controller.recentAssignments('butler'));
-  for (const value of ['local','tailnet','offline','unreachable','awaiting_receipt','task-1']) assert.ok(text.includes(value));
-  assert.equal(text.includes(assignment.text), false);
-  assert.deepEqual(controller.recentAssignments('another-butler'), []);
+  assert.equal((await tool.execute({ action: 'info', peer: 'laptop' }, caller)).device.location, 'tailnet');
+  const status = await tool.execute({ action: 'status', peer: 'laptop', task_id: assignment.id }, caller);
+  assert.equal(status.assignment.delivery, 'awaiting_receipt');
+  const other = { agent: { session: { id: 'another-butler' } } };
+  assert.deepEqual((await tool.execute({ action: 'jobs', peer: 'laptop' }, other)).jobs, []);
+});
+
+test('mounting the DSH integration registers a peer tool and only static prompt guidance', async t => {
+  const { dir } = setup(t);
+  const peersFile = join(dir, 'peers.json');
+  writeFileSync(peersFile, JSON.stringify({ peers: { laptop: { ssh: 'laptop' } } }));
+  const sections = [];
+  const tools = [];
+  const ctx = {
+    effect(start) { t.after(start()); },
+    tools: { register(tool) { tools.push(tool); return () => {}; } },
+    systemPrompt: {
+      section(section) { sections.push(section); return () => {}; },
+      context() { assert.fail('Alfred registered an automatic model context'); },
+    },
+  };
+
+  apply(ctx, { ownerSessions: ['butler'], peersFile, stateFile: join(dir, 'dsh.sqlite') });
+  assert.deepEqual(tools.map(tool => tool.name), ['alfred_peer']);
+  assert.deepEqual(sections.map(section => section.name), ['alfred:peer-dispatch']);
+  assert.equal(typeof sections[0].text, 'string');
+  assert.doesNotMatch(sections[0].text, /Alfred device status|alfred:device-status/);
+  const inventory = await tools[0].execute({ action: 'list' }, { agent: { session: { id: 'butler' } } });
+  assert.equal(inventory.peers[0].name, 'laptop');
 });
 
 test('concurrent workers cannot run a task twice, and interrupted running tasks are not replayed', async t => {

@@ -79,14 +79,6 @@ export class PeerController {
     }) };
   }
 
-  recentAssignments(scope) {
-    const rows = this.db.prepare(`SELECT peer,id,target,stage,json_extract(receipt,'$.state') AS state,confirmed_at FROM assignments WHERE scope=?
-      ORDER BY (stage IN ('waiting_for_connection','awaiting_receipt') OR
-        json_extract(receipt,'$.state') IN ('queued','running')) DESC, rowid DESC LIMIT 6`).all(scope);
-    return rows.map(r => ({ peer: r.peer, id: r.id, target: r.target, delivery: r.stage,
-      last_confirmed_state: r.state, confirmed_at: utc(r.confirmed_at) }));
-  }
-
   record(peer, spec, req) {
     const digest = createHash('sha256').update(req.text).digest('hex');
     const endpoint = JSON.stringify(spec);
