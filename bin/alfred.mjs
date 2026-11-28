@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { readConfig } from '../src/config.mjs';
 import { openInbox } from '../src/inbox.mjs';
 import { jsonLines, writeRecord } from '../src/ndjson.mjs';
+import { peerCli, peerHelp } from '../src/peer-cli.mjs';
 
 const help = [
   'alfred --version                              Print the installed version',
@@ -13,6 +14,7 @@ const help = [
   'alfred pump --config FILE [--target NAME] [--limit N] [--db FILE]',
   'alfred status [--db FILE]                     Show counts and unresolved IDs',
   'alfred resolve ID delivered|retry [--db FILE] Reconcile a delivery',
+  peerHelp,
   'The default database is $XDG_STATE_HOME/alfred/inbox.sqlite (or ~/.local/state/alfred/inbox.sqlite).',
 ].join('\n');
 
@@ -40,7 +42,7 @@ async function inject(inbox) {
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-    config: { type: 'string' }, db: { type: 'string' }, target: { type: 'string' }, limit: { type: 'string' },
+    config: { type: 'string' }, db: { type: 'string' }, target: { type: 'string' }, limit: { type: 'string' }, scope: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
   } });
@@ -50,6 +52,8 @@ async function main() {
   }
   if (values.help || !positionals.length) { console.log(help); return 0; }
   const [command, id, action] = positionals;
+  if (command === 'peer' || command === 'worker') return peerCli(positionals, values);
+  if (values.scope !== undefined) throw new Error(help);
   if (!['inject', 'pump', 'status', 'resolve'].includes(command)
       || positionals.length !== (command === 'resolve' ? 3 : 1)) throw new Error(help);
   if (command !== 'pump' && (values.target !== undefined || values.limit !== undefined)) throw new Error(help);

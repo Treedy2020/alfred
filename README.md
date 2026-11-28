@@ -6,6 +6,8 @@ Send messages from a channel you control to a local handler or an existing Codex
 
 Node.js 24 or later on macOS or Linux. The library and CLI have zero runtime package dependencies.
 
+Alfred also dispatches work from a DSH butler or the CLI to named devices over Tailscale and SSH. The butler sees the local controller, remote device availability, worker heartbeat and last confirmed execution result. Each assignment keeps its destination across disconnects. [Configure a remote worker](docs/peers.md)
+
 ## Install
 
 ```sh

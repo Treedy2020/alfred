@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+DSH 管家和 CLI 可以通过 Tailscale 与 SSH 将任务分派给指定设备。管家能查看本机、组网设备、工作进程和每次分派的状态。断线时保留任务编号、目的设备和最近确认的结果，重连后按同一编号续投。 [组网设备配置与状态说明](docs/peers.md)
+
 Alfred 把不同来源的消息送进本地处理程序，或已有的 Codex、Claude Code 会话。适配器负责获取消息，核心按账号、会话和发送人匹配路由，在 SQLite 中记录待办，并按目标分别确认投递。
 
 使用 Node.js 24+，支持 macOS 和 Linux。核心和 CLI 的运行只依赖 Node.js。

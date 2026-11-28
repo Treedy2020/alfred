@@ -1,7 +1,7 @@
 {
   "name": "alfred-inbox",
-  "version": "0.1.1",
-  "description": "Route messages from your own sources to local handlers and existing agent sessions.",
+  "version": "0.2.0",
+  "description": "Route channel messages and dispatch durable assignments to named SSH and Tailscale workers.",
   "type": "module",
   "engines": { "node": ">=24" },
   "license": "MIT",
@@ -9,10 +9,11 @@
   "exports": {
     ".": "./src/index.mjs",
     "./sessions": "./src/targets.mjs",
-    "./ndjson": "./src/ndjson.mjs"
+    "./ndjson": "./src/ndjson.mjs",
+    "./dsh": "./integrations/dsh.mjs"
   },
   "files": [
-    "bin/alfred.mjs", "src/*.mjs", "packaging", "schema/message-v1.json",
+    "bin/alfred.mjs", "src/*.mjs", "integrations/dsh.mjs", "docs/peers.md", "packaging", "schema/message-v1.json",
     "examples/dws/source.mjs", "examples/dws/review.mjs", "examples/dws/config.json",
     "examples/dws/events.ndjson", "README.zh-CN.md"
   ],
