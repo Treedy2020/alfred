@@ -1,8 +1,10 @@
 import { PeerController } from '../src/peer-controller.mjs';
-import { nameOf, readPeers } from '../src/peer.mjs';
+import { TerminalEvents } from '../src/terminal-events.mjs';
+import { dshNotifications } from './dsh-notifications.mjs';
+import { nameOf, readPeers, stateFile } from '../src/peer.mjs';
 
 export const name = 'alfred-peers';
-export const inject = ['tools', 'systemPrompt'];
+export const inject = ['tools', 'systemPrompt', 'workspaceRegistry', 'sessionController', 'sessionPersistence'];
 
 export function peerTool(controller, sessions) {
   return {
@@ -31,15 +33,19 @@ export function apply(ctx, config = {}) {
   if (!Array.isArray(config.ownerSessions) || !config.ownerSessions.length) throw new TypeError('Configure the exact ownerSessions allowed to manage Alfred peers');
   const sessions = new Set(config.ownerSessions.map(id => nameOf(id, 'owner session ID')));
   ctx.effect(() => {
-    const controller = new PeerController({ peers: readPeers(config.peersFile), file: config.stateFile });
+    const file = config.stateFile ?? stateFile('assignments.sqlite');
+    const controller = new PeerController({ peers: readPeers(config.peersFile), file });
+    const events = new TerminalEvents(controller.db, file, sessions);
+    const sink = dshNotifications(ctx);
     const stop = new AbortController();
     let pending;
     const sync = () => {
-      if (!pending) pending = controller.sync(20, stop.signal).catch(() => {}).finally(() => { pending = undefined; });
+      if (!pending) pending = controller.sync(20, stop.signal).catch(() => {})
+        .then(() => events.drain(sink, stop.signal)).catch(() => {}).finally(() => { pending = undefined; });
     };
     const unregister = ctx.tools.register(peerTool(controller, sessions));
     const unprompt = ctx.systemPrompt.section({ name: 'alfred:peer-dispatch', order: 82,
-      text: 'Use alfred_peer list or info to check devices and status or jobs to inspect assignments. For authorized work, dispatch to the selected device using the task_manage ID as the stable task ID. Keep that destination across disconnects. Report cached receipts with confirmed_at and verify the remote result before marking the task complete.' });
+      text: 'Use alfred_peer list or info to check devices and status or jobs to inspect assignments. For authorized work, dispatch to the selected device using the task_manage ID as the stable task ID. The owning session receives a notice on a terminal receipt. Keep that destination across disconnects. Report cached receipts with confirmed_at and verify the remote result before marking the task complete.' });
     const timer = setInterval(sync, 15000);
     timer.unref();
     sync();
@@ -48,8 +54,9 @@ export function apply(ctx, config = {}) {
       stop.abort();
       unregister();
       unprompt();
-      if (pending) void pending.finally(() => controller.close());
-      else controller.close();
+      const close = () => { events.close(); controller.close(); };
+      if (pending) void pending.finally(close);
+      else close();
     };
   });
 }

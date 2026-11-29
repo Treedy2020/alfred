@@ -64,4 +64,12 @@ The native `alfred_peer` tool supports `list`, `info`, `dispatch`, `jobs` and `s
 
 When a butler needs a device or task update, it calls `list` or `info` for device observations and `jobs` or `status` for its assignments. The background worker synchronizes pending deliveries and receipts independently of the conversation.
 
+### Assignment completion notices
+
+Dispatch with the existing DSH business task ID as `task_id`. On the first verified `succeeded`, `failed` or `uncertain` receipt, Alfred posts one internal message to the dispatching session. It includes `peer`, `target`, `task_id`, `scope`, `remote_state`, `result_summary` (up to 500 characters), `remote_session_id`, `confirmed_at` in UTC and `evidence`. A target without a native session returns `null` for its session ID. `evidence: live` describes the authenticated receipt at confirmation time. Use `alfred_peer status` for the complete result and current observation.
+
+An offline worker can finish locally. Its controller records the event when connectivity returns and a sync obtains the receipt. If the worker finished before the dispatch acknowledgment arrived, the first verified terminal receipt also qualifies. Alfred saves the receipt and pending notice in one SQLite transaction. If DSH is offline, the next active host with the matching owner session delivers pending notices. It checks the native session journal before retrying an interrupted delivery. Desktop and Web hosts sharing the controller ledger serialize delivery. Later status, jobs and sync calls reuse the same receipt identity. Enabling the integration covers pending assignments and future dispatches. Historical terminal receipts remain available through explicit queries.
+
+If the owner's `task_manage` tool has a task with that exact ID, Alfred appends a revision-checked receipt note to its description and preserves its business status. A concurrent edit is reread before retrying. With limited space, the note contains the peer, target, state and confirmation time. When the tool or task is absent or the description is full, the internal message carries the result. The owner can use `task_manage update` after reviewing it. The notice lives in the owner conversation. Phone lock-screen delivery depends on a separate notification channel.
+
 Ask “Which devices and workers are ready?”, “Give this task to the laptop's review worker” or “What was the last confirmed result before the laptop disconnected?”.
